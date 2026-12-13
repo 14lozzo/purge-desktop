@@ -19,7 +19,7 @@ duplicates=[]
 busy=False
 
 root = tk.Tk()
-root.title("PURGE Desktop by Rogue")
+root.title("PURGE Desktop by Rogue — V0.7")
 root.geometry("1280x850")
 root.minsize(960,650)
 root.configure(bg="#17171b")
@@ -149,7 +149,10 @@ def allowed(p):
         if "users" in [x.lower() for x in p.parts] and home not in p.parents:return False
         for q in (p,*p.parents):
             st=q.lstat()
-            if stat.S_ISLNK(st.st_mode) or getattr(st,"st_file_attributes",0)&(1024|4):return False
+            attrs=getattr(st,"st_file_attributes",0)
+            if stat.S_ISLNK(st.st_mode) or attrs&1024:return False
+            # A drive root may carry the SYSTEM attribute; it is not the deletion target.
+            if q!=Path(q.anchor) and attrs&4:return False
         return True
     except OSError:return False
 def digest(p):
@@ -226,7 +229,7 @@ def remove_folder():
         launch_uninstaller(app)
         return
     if not allowed(p):
-        messagebox.showwarning("Pasta protegida","Esta localização está protegida ou não pode ser verificada. Escolhe uma pasta de dados não crítica.")
+        messagebox.showwarning("Pasta protegida","Esta localização está protegida ou não pode ser verificada. Caminho: "+p+"\nVerifica se contém ligações ou atributos de sistema.")
         return
     if messagebox.askyesno("Confirmar","Enviar esta pasta e todo o seu conteúdo para a Reciclagem?\\n"+p):
         try:
