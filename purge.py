@@ -5,6 +5,7 @@ import threading
 from collections import defaultdict
 import stat
 import hashlib
+import shutil
 import subprocess
 import winreg
 import ctypes
@@ -19,7 +20,7 @@ duplicates=[]
 busy=False
 
 root = tk.Tk()
-root.title("PURGE Desktop by Rogue — V0.8")
+root.title("PURGE Desktop by Rogue — V0.9")
 root.geometry("1280x850")
 root.minsize(960,650)
 root.configure(bg="#17171b")
@@ -232,7 +233,7 @@ def remove_folder():
     if not allowed(p):
         messagebox.showwarning("Pasta protegida","Esta localização está protegida ou não pode ser verificada. Caminho: "+p+"\nVerifica se contém ligações ou atributos de sistema.")
         return
-    if messagebox.askyesno("Confirmar","Enviar esta pasta e todo o seu conteúdo para a Reciclagem?\\n"+p):
+    if messagebox.askyesno("Confirmar","Eliminar DEFINITIVAMENTE esta pasta e todo o seu conteúdo? Esta ação não pode ser desfeita.\\n"+p):
         try:
             if not allowed(p):raise OSError("Pasta protegida")
             for base,dirs,files in os.walk(p,followlinks=False,onerror=lambda e: (_ for _ in ()).throw(e)):
@@ -240,7 +241,7 @@ def remove_folder():
                     st=os.lstat(os.path.join(base,name))
                     if stat.S_ISLNK(st.st_mode) or getattr(st,"st_file_attributes",0)&(1024|4):
                         raise OSError("A pasta contém elementos protegidos ou ligações.")
-            send2trash(os.path.normpath(os.path.abspath(p)))
+            shutil.rmtree(os.path.normpath(os.path.abspath(p)))
             history.clear()
             choose(os.path.dirname(p),False)
         except Exception as e:
@@ -269,18 +270,18 @@ def show_duplicates():
     def remove():
         selected=t.selection()
         if not selected:return
-        if not messagebox.askyesno("Confirmar",f"Enviar {len(selected)} cópias selecionadas para a Reciclagem?",parent=win):return
+        if not messagebox.askyesno("Confirmar",f"Eliminar DEFINITIVAMENTE {len(selected)} cópias selecionadas? Esta ação não pode ser desfeita.",parent=win):return
         failed=0
         for i in selected:
             p,keep,h=records[i]
             try:
                 if not allowed(p) or not allowed(keep) or os.path.samefile(p,keep) or digest(p)!=h or digest(keep)!=h:raise OSError("Ficheiro alterado")
-                send2trash(os.path.normpath(os.path.abspath(p)))
+                os.remove(os.path.normpath(os.path.abspath(p)))
             except Exception:failed+=1
-        messagebox.showinfo("Resultado",f"Enviados: {len(selected)-failed}. Não removidos: {failed}.",parent=win)
+        messagebox.showinfo("Resultado",f"Eliminados: {len(selected)-failed}. Não removidos: {failed}.",parent=win)
         win.destroy()
         choose(current,False)
-    ttk.Button(win,text="Enviar selecionados para a Reciclagem",command=remove).pack(pady=8)
+    ttk.Button(win,text="Eliminar definitivamente os selecionados",command=remove).pack(pady=8)
     ttk.Button(win,text="Desselecionar tudo",command=lambda:t.selection_remove(t.selection())).pack()
 nav=ttk.Frame(main)
 nav.pack(fill="x",padx=28,pady=8)
