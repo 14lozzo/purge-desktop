@@ -5,6 +5,9 @@ import threading
 from collections import defaultdict
 import stat
 import hashlib
+import subprocess
+import winreg
+import ctypes
 from tkinter import messagebox
 from send2trash import send2trash
 from pathlib import Path
@@ -166,9 +169,50 @@ def home():
     summary.config(text="")
     advice.config(text="")
     status.config(text="Escolhe uma pasta para começar.")
+def installed_app(path):
+    target=os.path.normcase(os.path.abspath(path))
+    keypath=r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    for hive in (winreg.HKEY_LOCAL_MACHINE,winreg.HKEY_CURRENT_USER):
+        for view in (winreg.KEY_WOW64_64KEY,winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(hive,keypath,0,winreg.KEY_READ|view) as key:
+                    for i in range(winreg.QueryInfoKey(key)[0]):
+                        try:
+                            with winreg.OpenKey(key,winreg.EnumKey(key,i)) as app:
+                                loc=winreg.QueryValueEx(app,"InstallLocation")[0]
+                                if not loc or os.path.normcase(os.path.abspath(os.path.expandvars(loc.strip('"'))))!=target:continue
+                                name=winreg.QueryValueEx(app,"DisplayName")[0]
+                                command=winreg.QueryValueEx(app,"UninstallString")[0]
+                                if command:return name,command
+                        except OSError:continue
+            except OSError:continue
+    return None
+def launch_uninstaller(app):
+    name,command=app
+    if not messagebox.askyesno("Desinstalar aplicação",f"Abrir o desinstalador oficial de {name}?"):return
+    try:
+        # Use the registered interactive command, never a quiet uninstall string.
+        command=os.path.expandvars(command)
+        if command.lower().startswith("msiexec"):
+            import re
+            command=re.sub(r"(?i)/i(?=\\s|\\{)", "/x",command,count=1)
+        subprocess.Popen(command,shell=False)
+        messagebox.showinfo("Desinstalação","Conclui a desinstalação na janela do programa. Depois analisa novamente a localização.")
+    except OSError as e:
+        messagebox.showerror("Não foi possível abrir",str(e))
+def uninstall_current():
+    if busy or not current:return
+    app=installed_app(current)
+    if app:launch_uninstaller(app)
+    elif messagebox.askyesno("Aplicações instaladas","Não encontrei um desinstalador registado para esta pasta. Abrir a lista de aplicações do Windows?"):
+        os.startfile("ms-settings:appsfeatures")
 def remove_folder():
     if busy or not current:return
     p=current
+    app=installed_app(p)
+    if app:
+        launch_uninstaller(app)
+        return
     if not allowed(p):
         messagebox.showwarning("Pasta protegida","Esta localização está protegida ou não pode ser verificada. Escolhe uma pasta de dados não crítica.")
         return
@@ -228,6 +272,7 @@ for title,cmd in [("Início",home),("Duplicados",show_duplicates)]:
     ttk.Button(sidebar,text=title,command=cmd).pack(fill="x",padx=16,pady=5)
 tk.Label(sidebar,text="GESTÃO DA PASTA",bg="#202027",fg="#a6a6b3",font=("Segoe UI",9)).pack(side="bottom",pady=8)
 ttk.Button(sidebar,text="Apagar esta pasta",command=remove_folder,style="Danger.TButton").pack(side="bottom",fill="x",padx=16,pady=20)
+ttk.Button(sidebar,text="Desinstalar aplicação",command=uninstall_current).pack(side="bottom",fill="x",padx=16,pady=5)
 advice=label("",12)
 advice.config(wraplength=950,justify="left")
 summary=label("",11)
