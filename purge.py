@@ -19,7 +19,7 @@ duplicates=[]
 busy=False
 
 root = tk.Tk()
-root.title("PURGE Desktop by Rogue — V0.7")
+root.title("PURGE Desktop by Rogue — V0.8")
 root.geometry("1280x850")
 root.minsize(960,650)
 root.configure(bg="#17171b")
@@ -68,6 +68,7 @@ def choose(path=None, remember=True):
     if busy:return
     path=path or filedialog.askdirectory()
     if not path:return
+    path=os.path.normpath(os.path.abspath(path))
     if remember and current and current!=path:history.append(current)
     current=path
     busy=True
@@ -223,7 +224,7 @@ def restart_admin():
     else:messagebox.showwarning("Autorização não concedida","Não foi possível iniciar como administrador.")
 def remove_folder():
     if busy or not current:return
-    p=current
+    p=os.path.normpath(os.path.abspath(current))
     app=installed_app(p)
     if app:
         launch_uninstaller(app)
@@ -239,7 +240,7 @@ def remove_folder():
                     st=os.lstat(os.path.join(base,name))
                     if stat.S_ISLNK(st.st_mode) or getattr(st,"st_file_attributes",0)&(1024|4):
                         raise OSError("A pasta contém elementos protegidos ou ligações.")
-            send2trash(p)
+            send2trash(os.path.normpath(os.path.abspath(p)))
             history.clear()
             choose(os.path.dirname(p),False)
         except Exception as e:
@@ -274,7 +275,7 @@ def show_duplicates():
             p,keep,h=records[i]
             try:
                 if not allowed(p) or not allowed(keep) or os.path.samefile(p,keep) or digest(p)!=h or digest(keep)!=h:raise OSError("Ficheiro alterado")
-                send2trash(p)
+                send2trash(os.path.normpath(os.path.abspath(p)))
             except Exception:failed+=1
         messagebox.showinfo("Resultado",f"Enviados: {len(selected)-failed}. Não removidos: {failed}.",parent=win)
         win.destroy()
