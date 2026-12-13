@@ -8,6 +8,8 @@ import hashlib
 import subprocess
 import winreg
 import ctypes
+import sys
+import subprocess
 from tkinter import messagebox
 from send2trash import send2trash
 from pathlib import Path
@@ -206,6 +208,16 @@ def uninstall_current():
     if app:launch_uninstaller(app)
     elif messagebox.askyesno("Aplicações instaladas","Não encontrei um desinstalador registado para esta pasta. Abrir a lista de aplicações do Windows?"):
         os.startfile("ms-settings:appsfeatures")
+def restart_admin():
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        messagebox.showwarning("Acesso recusado","O PURGE já tem permissões de administrador. Fecha o programa que utiliza a pasta ou verifica as permissões no Explorador.")
+        return
+    if not messagebox.askyesno("Permissões de administrador","Reabrir o PURGE como administrador? O Windows irá pedir autorização. Nenhum ficheiro será apagado automaticamente."):return
+    args=sys.argv[1:] if getattr(sys,"frozen",False) else [os.path.abspath(__file__),*sys.argv[1:]]
+    if current:args=["--folder",current] if getattr(sys,"frozen",False) else [os.path.abspath(__file__),"--folder",current]
+    result=ctypes.windll.shell32.ShellExecuteW(None,"runas",sys.executable,subprocess.list2cmdline(args),None,1)
+    if result>32:root.destroy()
+    else:messagebox.showwarning("Autorização não concedida","Não foi possível iniciar como administrador.")
 def remove_folder():
     if busy or not current:return
     p=current
@@ -227,7 +239,10 @@ def remove_folder():
             send2trash(p)
             history.clear()
             choose(os.path.dirname(p),False)
-        except Exception as e:messagebox.showerror("Não foi possível remover",str(e))
+        except Exception as e:
+            if isinstance(e,PermissionError) or getattr(e,"winerror",None) in (5,1314) or getattr(e,"errno",None)==13:
+                restart_admin()
+            else:messagebox.showerror("Não foi possível remover",str(e))
 def show_duplicates():
     if busy:return
     win=tk.Toplevel(root)
@@ -328,4 +343,9 @@ scroll=ttk.Scrollbar(frame,orient="vertical",command=tree.yview)
 tree.configure(yscrollcommand=scroll.set)
 scroll.pack(side="right",fill="y")
 tree.pack(fill="both",expand=True)
+ttk.Button(sidebar,text="Reabrir como administrador",command=restart_admin).pack(fill="x",padx=16,pady=12)
+if "--folder" in sys.argv:
+    i=sys.argv.index("--folder")
+    if i+1<len(sys.argv) and os.path.isdir(sys.argv[i+1]):
+        root.after(250,lambda:choose(sys.argv[i+1]))
 root.mainloop()
